@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>CalDAV Tasks</h1>
+<p><a href="{{ url_for('board', list=selected) }}">Message board</a></p>
 <details open>
   <summary>Instructions</summary>
   <ul>
@@ -47,6 +48,7 @@
       <th scope="col">Recurrence rule</th>
       <th scope="col">Tags</th>
       <th scope="col">Description</th>
+      <th scope="col">Task ID</th>
     </tr>
   </thead>
   <tbody>
@@ -60,6 +62,7 @@
       <td>{{ task.rrule }}</td>
       <td>{% for tag in task.tags.splitlines() %}{{ tag }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
       <td>{% for line in task.description.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      <td><code>{{ task.uid }}</code></td>
     </tr>
     {% endfor %}
   </tbody>

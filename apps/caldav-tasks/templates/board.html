@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}CalDAV Task Message Board{% endblock %}
+{% block content %}
+<h1>Message board</h1>
+<p><a href="{{ url_for('index', list=selected) }}">Task table</a></p>
+{% if lists %}
+<form method="get" action="{{ url_for('board') }}">
+  <label for="list">Task list</label>
+  <select id="list" name="list" required>
+    <option value="">Choose a list</option>
+    {% for token, _, name in lists %}
+    <option value="{{ token }}"{% if token == selected %} selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Show threads</button>
+</form>
+{% if selected %}
+<h2>{{ list_name }}</h2>
+<p><a href="{{ url_for('new_task', list=selected, board=1) }}">Start thread</a></p>
+{% if roots %}
+<table border="3" cellspacing="2" cellpadding="4" bgcolor="#e0e0e0">
+  <thead>
+    <tr>
+      <th scope="col">Thread</th>
+      <th scope="col">Replies</th>
+      <th scope="col">Latest post</th>
+      <th scope="col">Task ID</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for root in roots %}
+    <tr>
+      <th scope="row"><a href="{{ url_for('thread', token=root.token) }}">{{ root.task.get('SUMMARY') or 'Untitled task' }}</a></th>
+      <td>{{ root.reply_count }}</td>
+      <td>{% if root.activity %}<time datetime="{{ root.activity.isoformat() }}">{{ root.activity.strftime('%Y-%m-%d %H:%M %Z') }}</time>{% endif %}</td>
+      <td><code>{{ root.uid }}</code></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No threads in this list.</p>
+{% endif %}
+{% endif %}
+{% else %}
+<p>No task lists were found on this CalDAV account.</p>
+{% endif %}
+{% endblock %}

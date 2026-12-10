@@ -13,6 +13,7 @@ from itsdangerous import BadSignature, URLSafeSerializer
 from werkzeug.exceptions import HTTPException
 
 from caldav import CalDAV, CalendarError, strong_etag
+from threads import thread_posts, walk_posts
 
 STATUSES = {
     "NEEDS-ACTION": "Needs action",
@@ -69,7 +70,9 @@ def authorize():
     if not g.authenticated and request.endpoint != "login":
         session.clear()
         target = request.full_path if request.query_string else request.path
-        if request.method in {"GET", "HEAD"} and request.endpoint in {"index", "new_task", "edit_task"}:
+        if request.method in {"GET", "HEAD"} and request.endpoint in {
+            "index", "new_task", "edit_task", "board", "thread",
+        }:
             if target.startswith("/") and not target.startswith("//") and "\\" not in target and len(target) < 1024:
                 session["return_to"] = target
         return redirect(url_for("login"), code=303)
@@ -307,7 +310,7 @@ def index():
             for resource, task in cached(url, lambda: dav.list_tasks(url)):
                 if completed_before(task, cutoff):
                     continue
-                fields = task_fields(task)
+                fields = {**task_fields(task), "uid": str(task.get("UID", ""))}
                 if terms:
                     display_status = STATUSES.get(fields["status"], fields["status"])
                     searchable = "\n".join((name, display_status, *fields.values())).casefold()
@@ -324,31 +327,89 @@ def index():
     ), status
 
 
+def collection_threads(collection, name):
+    tasks = cached(collection, lambda: dav.list_tasks(collection))
+    return thread_posts(tasks, lambda href: task_ids.dumps([collection, href, name]))
+
+
+@app.get("/threads")
+def board():
+    lists = available_lists()
+    selected = request.args.get("list", "")
+    context = {"lists": lists, "selected": selected}
+    if selected:
+        choices = {token: (url, name) for token, url, name in lists}
+        if selected not in choices:
+            abort(404, "Choose an available task list.")
+        collection, name = choices[selected]
+        roots, _ = collection_threads(collection, name)
+        context.update(roots=roots, list_name=name)
+    return render_template("board.html", **context)
+
+
+@app.get("/threads/<token>")
+def thread(token):
+    collection, href, name = decode_id(task_ids, token, "Open the thread from the message board.")
+    _, posts = collection_threads(collection, name)
+    root = posts.get(href)
+    if root is None:
+        abort(404, "This post is unavailable.")
+    while root.parent is not None:
+        root = root.parent
+    return render_template(
+        "thread.html", root=root, posts=walk_posts(root), list_name=name,
+        selected=list_ids.dumps(collection),
+    )
+
+
 @app.route("/new", methods=["GET", "POST"])
 def new_task():
-    lists = available_lists()
-    selected = request.values.get("list", "")
-    options = {token: url for token, url, _ in lists}
+    reply = request.args.get("reply", "")
+    from_board = request.args.get("board") == "1"
+    context = {"from_board": from_board, "reply": reply}
+    if reply:
+        collection, href, name = decode_id(task_ids, reply, "Open the reply form from the thread.")
+        resource = dav.resource_url(collection, href)
+        _, parent, _ = dav.get_task(resource)
+        parent_uid = str(parent.get("UID", ""))
+        if not parent_uid:
+            abort(409, "The parent task has no ID for linking a reply.")
+        title = str(parent.get("SUMMARY", "")) or "Untitled task"
+        context.update(reply_title=title, reply_uid=parent_uid, list_name=name)
+    else:
+        lists = available_lists()
+        selected = request.values.get("list", "")
+        options = {token: (url, name) for token, url, name in lists}
+        context.update(lists=lists, selected=selected)
     if request.method == "GET":
-        return render_template("task.html", lists=lists, selected=selected, values={"status": "NEEDS-ACTION"})
-    if selected not in options:
-        abort(400, "Select an available task list.")
+        values = {"status": "NEEDS-ACTION"}
+        if reply:
+            values["summary"] = title if title.lower().startswith("re: ") else f"Re: {title}"
+        return render_template("task.html", values=values, **context)
+    if not reply:
+        if selected not in options:
+            abort(400, "Select an available task list.")
+        collection, name = options[selected]
     uid = str(uuid4())
     calendar = Calendar()
     calendar.add("PRODID", "-//frst//CalDAV Tasks//EN")
     calendar.add("VERSION", "2.0")
     task = Todo()
     task.add("UID", uid)
+    task.add("CREATED", datetime.now(timezone.utc))
+    if reply:
+        task.add("RELATED-TO", parent_uid, parameters={"RELTYPE": "PARENT"})
     calendar.add_component(task)
     try:
         update_task(task, calendar, request.form)
     except ValueError as error:
-        return render_template(
-            "task.html", lists=lists, selected=selected, values=request.form, error=str(error),
-        ), 400
-    resource = dav.resource_url(options[selected], f"{uid}.ics")
+        return render_template("task.html", values=request.form, error=str(error), **context), 400
+    resource = dav.resource_url(collection, f"{uid}.ics")
     dav.save(resource, calendar, {"If-None-Match": "*"})
-    invalidate_tasks(options[selected])
+    invalidate_tasks(collection)
+    if reply or from_board:
+        post = task_ids.dumps([collection, resource, name])
+        return redirect(url_for("thread", token=reply or post, _anchor=f"post-{post}"), code=303)
     return redirect(url_for("index", list=selected), code=303)
 
 
@@ -360,7 +421,7 @@ def edit_task(token):
     recurring = any(key in task for key in ("RRULE", "RDATE", "RECURRENCE-ID")) or len(calendar.walk("VTODO")) > 1
     context = {
         "token": token, "list_name": list_name, "etag": etag, "writable": strong_etag(etag),
-        "recurring": recurring, "selected": list_ids.dumps(collection),
+        "recurring": recurring, "selected": list_ids.dumps(collection), "uid": str(task.get("UID", "")),
     }
     if request.method == "GET":
         return render_template("task.html", values=task_fields(task), **context)
