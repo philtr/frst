@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% set title = root.task.get('SUMMARY') or 'Untitled task' %}
+{% block title %}{{ title }} · Message board{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('board', list=selected) }}">Threads in {{ list_name }}</a></p>
+<h1>{{ title }}</h1>
+<ol>
+{% for event, post in posts %}
+  {% if event == 'post' %}
+  <li id="post-{{ post.token }}" data-task-id="{{ post.uid }}">
+    {% if post.parent %}<h2>{{ post.task.get('SUMMARY') or 'Untitled task' }}</h2>{% endif %}
+    <p>
+      Task ID <code>{{ post.uid }}</code>
+      {% if post.posted %} · <time datetime="{{ post.posted.isoformat() }}">{{ post.posted.strftime('%Y-%m-%d %H:%M %Z') }}</time>{% endif %}
+      {% if post.task.get('STATUS') %} · {{ statuses.get(post.task.get('STATUS'), post.task.get('STATUS')) }}{% endif %}
+    </p>
+    {% if post.task.get('DESCRIPTION') %}
+    <p>{% for line in post.task.get('DESCRIPTION').splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+    {% endif %}
+    <p>
+      {% if post.uid %}<a href="{{ url_for('new_task', reply=post.token) }}">Reply</a> · {% endif %}
+      <a href="{{ url_for('edit_task', token=post.token) }}">Edit task</a>
+    </p>
+  {% elif event == 'replies_start' %}
+    <ol>
+  {% elif event == 'replies_end' %}
+    </ol>
+  {% else %}
+  </li>
+  {% endif %}
+{% endfor %}
+</ol>
+{% endblock %}

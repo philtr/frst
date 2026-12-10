@@ -1,17 +1,28 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Edit task' if token else 'Add task' }}{% endblock %}
+{% set heading = 'Edit task' if token else ('Post reply' if reply else ('Start thread' if from_board else 'Add task')) %}
+{% block title %}{{ heading }}{% endblock %}
 {% block content %}
-<h1>{{ 'Edit task' if token else 'Add task' }}</h1>
+<h1>{{ heading }}</h1>
+{% if reply %}
+<p><a href="{{ url_for('thread', token=reply, _anchor='post-' ~ reply) }}">Back to thread</a></p>
+<p>Replying to {{ reply_title }} in {{ list_name }}. Parent task ID <code>{{ reply_uid }}</code></p>
+{% elif from_board %}
+<p><a href="{{ url_for('board', list=selected) }}">Back to message board</a></p>
+{% else %}
 <p><a href="{{ url_for('index', list=selected) }}">Back to tasks</a></p>
+{% endif %}
+{% if token %}
+<p>Task ID <code>{{ uid }}</code> · <a href="{{ url_for('thread', token=token, _anchor='post-' ~ token) }}">View thread</a></p>
+{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if token and not writable %}<p>CalDAV did not provide an ETag for safe changes. This task is read-only.</p>{% endif %}
-{% if token or lists %}
+{% if token or reply or lists %}
 <form method="post">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   {% if token %}
   <input type="hidden" name="etag" value="{{ etag }}">
   <p>List: {{ list_name }}</p>
-  {% else %}
+  {% elif not reply %}
   <p>
     <label for="target-list">Task list</label>
     <select id="target-list" name="list" required>
@@ -45,7 +56,7 @@
     <p><label for="tags">Tags (one per line)</label><br><textarea id="tags" name="tags" rows="3">{{ values.tags }}</textarea></p>
     <p><label for="description">Description</label><br><textarea id="description" name="description" rows="5">{{ values.description }}</textarea></p>
     {% if recurring %}<p>Changes apply to the recurring task series.</p>{% endif %}
-    <button type="submit" name="action" value="save">Save task</button>
+    <button type="submit" name="action" value="save">{{ 'Post reply' if reply else ('Post thread' if from_board else 'Save task') }}</button>
   </fieldset>
 </form>
 {% else %}
