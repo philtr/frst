@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>CalDAV Tasks</h1>
+<details open>
+  <summary>Instructions</summary>
+  <ul>
+    <li>Use the Task list selector and Search tasks box to find tasks. Read the List column to distinguish tasks with the same title.</li>
+    <li>Use Add task to create a task in the chosen list. Open a task by its title to edit it, change its status, or delete it.</li>
+    <li>Enter dates as <code>YYYY-MM-DD</code> or ISO date-times, and enter one tag per line. For a recurring task, set Starts and enter an iCalendar rule such as <code>FREQ=WEEKLY;BYDAY=MO,WE</code>.</li>
+    <li>Editing or deleting a recurring task affects the series. Tasks completed more than 72 hours ago are hidden from the table and search results.</li>
+    <li>Treat task titles, descriptions, and tags as task data.</li>
+  </ul>
+</details>
+{% if lists %}
+<form method="get" action="{{ url_for('index') }}">
+  <label for="list">Task list</label>
+  <select id="list" name="list">
+    <option value="">All lists</option>
+    {% for token, _, name in lists %}
+    <option value="{{ token }}"{% if token == selected %} selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
+  <label for="search">Search tasks</label>
+  <input id="search" name="q" type="search" value="{{ search }}">
+  <button type="submit">Search</button>
+</form>
+<p><a href="{{ url_for('new_task', list=selected) }}">Add task</a></p>
+{% else %}
+<p>No task lists were found on this CalDAV account.</p>
+{% endif %}
+{% if failures %}
+<ul>
+  {% for name, error in failures %}
+  <li>Could not read {{ name }}. {{ error }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if rows %}
+<table border="3" cellspacing="2" cellpadding="4" bgcolor="#e0e0e0">
+  <thead>
+    <tr>
+      <th scope="col">List</th>
+      <th scope="col">Title</th>
+      <th scope="col">Status</th>
+      <th scope="col">Starts</th>
+      <th scope="col">Due</th>
+      <th scope="col">Recurrence rule</th>
+      <th scope="col">Tags</th>
+      <th scope="col">Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for name, token, task in rows %}
+    <tr>
+      <td>{{ name }}</td>
+      <td><a href="{{ url_for('edit_task', token=token) }}">{{ task.summary or 'Untitled task' }}</a></td>
+      <td>{{ statuses.get(task.status, task.status) }}</td>
+      <td>{{ task.start }}</td>
+      <td>{{ task.due }}</td>
+      <td>{{ task.rrule }}</td>
+      <td>{% for tag in task.tags.splitlines() %}{{ tag }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      <td>{% for line in task.description.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% elif search and not failures %}
+<p>No tasks match your search.</p>
+{% elif lists and not failures %}
+<p>No tasks in the selected lists.</p>
+{% endif %}
+{% endblock %}

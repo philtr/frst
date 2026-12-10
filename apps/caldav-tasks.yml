@@ -1,0 +1,13 @@
+services:
+  caldav-tasks:
+    profiles: [caldav-tasks]
+    build: ./caldav-tasks
+    restart: unless-stopped
+    ports:
+      - "8972:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

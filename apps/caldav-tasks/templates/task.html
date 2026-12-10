@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit task' if token else 'Add task' }}{% endblock %}
+{% block content %}
+<h1>{{ 'Edit task' if token else 'Add task' }}</h1>
+<p><a href="{{ url_for('index', list=selected) }}">Back to tasks</a></p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if token and not writable %}<p>CalDAV did not provide an ETag for safe changes. This task is read-only.</p>{% endif %}
+{% if token or lists %}
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% if token %}
+  <input type="hidden" name="etag" value="{{ etag }}">
+  <p>List: {{ list_name }}</p>
+  {% else %}
+  <p>
+    <label for="target-list">Task list</label>
+    <select id="target-list" name="list" required>
+      <option value="">Choose a list</option>
+      {% for id, _, name in lists %}
+      <option value="{{ id }}"{% if id == selected %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </p>
+  {% endif %}
+  <fieldset{% if token and not writable %} disabled{% endif %}>
+    <legend>Task details</legend>
+    <p><label for="summary">Title</label> <input id="summary" name="summary" value="{{ values.summary }}" required></p>
+    <p>
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="">Unspecified</option>
+        {% for value, label in statuses.items() %}
+        <option value="{{ value }}"{% if values.status == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </p>
+    <p><label for="start">Starts</label> <input id="start" name="start" value="{{ values.start }}" aria-describedby="date-format"></p>
+    <p><label for="due">Due</label> <input id="due" name="due" value="{{ values.due }}" aria-describedby="date-format"></p>
+    <p id="date-format">Use YYYY-MM-DD or an ISO date and time such as 2026-12-14T09:00:00-06:00.</p>
+    <p>
+      <label for="rrule">Recurrence rule</label>
+      <input id="rrule" name="rrule" value="{{ values.rrule }}" aria-describedby="rule-format">
+    </p>
+    <p id="rule-format">Set Starts and enter an iCalendar rule such as FREQ=WEEKLY;BYDAY=MO,WE.</p>
+    <p><label for="tags">Tags (one per line)</label><br><textarea id="tags" name="tags" rows="3">{{ values.tags }}</textarea></p>
+    <p><label for="description">Description</label><br><textarea id="description" name="description" rows="5">{{ values.description }}</textarea></p>
+    {% if recurring %}<p>Changes apply to the recurring task series.</p>{% endif %}
+    <button type="submit" name="action" value="save">Save task</button>
+  </fieldset>
+</form>
+{% else %}
+<p>No task lists were found on this CalDAV account.</p>
+{% endif %}
+{% if token and writable %}
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="etag" value="{{ etag }}">
+  <button type="submit" name="action" value="delete">{{ 'Delete entire series' if recurring else 'Delete task' }}</button>
+</form>
+{% endif %}
+{% endblock %}
