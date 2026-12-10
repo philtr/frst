@@ -22,6 +22,14 @@ services: {}
 #     environment:
 #       SECRET_KEY_BASE: replace_me
 #
+#   caldav-tasks:
+#     environment:
+#       CALDAV_URL: https://dav.example.com/dav/
+#       CALDAV_USERNAME: account
+#       CALDAV_PASSWORD: replace-with-caldav-app-password
+#       TASKS_USERNAME: agent
+#       TASKS_PASSWORD: replace-with-a-long-random-password
+#
 #   frigate:
 #     environment:
 #       FRIGATE_RTSP_USER: replace_me

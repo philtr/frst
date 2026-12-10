@@ -4,6 +4,7 @@ include:
   - apps/badpw.yml
   # - apps/billboard.yml
   - apps/blueshorts.yml
+  - apps/caldav-tasks.yml
   # - apps/dozzle.yml
   - apps/flaresolverr.yml
   - apps/freshrss.yml
